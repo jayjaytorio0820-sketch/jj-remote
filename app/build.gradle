@@ -7,11 +7,20 @@ android {
         applicationId 'com.jayjay.jjremote'
         minSdk 24
         targetSdk 34
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.1.1'
+    }
+    signingConfigs {
+        jj {
+            storeFile file('jjremote.jks')
+            storePassword 'jjremote123'
+            keyAlias 'jjremote'
+            keyPassword 'jjremote123'
+        }
     }
     buildTypes {
-        release { minifyEnabled false }
+        debug { signingConfig signingConfigs.jj }
+        release { minifyEnabled false; signingConfig signingConfigs.jj }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
