@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private SonyTv tv;
+    private SonyIr ir;
 
     private LinearLayout setupCard;
     private EditText ipField, pskField, textField;
@@ -81,6 +82,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("jjremote", MODE_PRIVATE);
 
         tv = new SonyTv(this::log);
+        ir = new SonyIr(this);
         tv.ip = prefs.getString("ip", "");
         tv.cookie = prefs.getString("cookie", "");
         tv.psk = prefs.getString("psk", "");
@@ -340,7 +342,7 @@ public class MainActivity extends Activity {
         // ---- top keys
         LinearLayout keys = card();
         LinearLayout k1 = row();
-        Button power = btn("⏻", RED, 20);
+        Button power = btn("Power", RED, 15);
         power.setOnClickListener(v -> { haptic(v); powerDialog(); });
         addWeighted(k1, power, 52);
         addWeighted(k1, key("Input", KEY, false, "Input"), 52);
@@ -407,7 +409,7 @@ public class MainActivity extends Activity {
         diag.addView(logView);
         root.addView(diag);
 
-        TextView foot = label("JJ Remote v1.0 • gawa ni Jay Jay", 11, MUTED, false);
+        TextView foot = label("JJ Remote v1.1 • gawa ni Jay Jay", 11, MUTED, false);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, dp(14), 0, 0);
         root.addView(foot);
@@ -448,7 +450,11 @@ public class MainActivity extends Activity {
 
     private void refreshStatus() {
         boolean paired = !tv.ip.isEmpty() && (!tv.cookie.isEmpty() || !tv.psk.isEmpty() || "cers".equals(tv.mode) && prefs.getBoolean("paired", false));
-        if (tv.ip.isEmpty()) {
+        if (useIr()) {
+            statusChip.setText("📡 IR mode");
+            statusChip.setBackground(round(GREEN, 20));
+            setupCard.setVisibility(View.GONE);
+        } else if (tv.ip.isEmpty()) {
             statusChip.setText("Walang TV");
             statusChip.setBackground(round(RED, 20));
             setupCard.setVisibility(View.VISIBLE);
@@ -496,6 +502,16 @@ public class MainActivity extends Activity {
     // ================================================================ actions
 
     private void press(String... names) {
+        if (useIr()) {
+            worker.execute(() -> {
+                String code = null;
+                for (String n : names) { code = tv.codes.get(n.toLowerCase(Locale.ROOT)); if (code != null) break; }
+                if (code == null) { toast("Walang IR code para sa " + names[0]); return; }
+                String err = ir.sendIrcc(code, 3);
+                if (err != null) { log(names[0] + " IR → " + err); toast(err); }
+            });
+            return;
+        }
         if (tv.ip.isEmpty()) { toast("I-setup muna ang TV (⚙)"); return; }
         worker.execute(() -> {
             SonyTv.Result r = tv.sendKey(names);
@@ -506,6 +522,13 @@ public class MainActivity extends Activity {
             }
         });
     }
+
+    private boolean wifiPaired() {
+        return !tv.ip.isEmpty() && (!tv.cookie.isEmpty() || !tv.psk.isEmpty() || prefs.getBoolean("paired", false));
+    }
+
+    /** Buttons go through the IR blaster unless the TV is paired over Wi-Fi. */
+    private boolean useIr() { return ir.available() && !wifiPaired(); }
 
     private void discover() {
         setupStatus.setText("Hinahanap ang TV sa Wi-Fi…");
@@ -617,6 +640,11 @@ public class MainActivity extends Activity {
     }
 
     private void sendText(boolean thenEnter) {
+        if (useIr()) {
+            textStatus.setTextColor(ACCENT);
+            textStatus.setText("IR mode: ihahanda pa ang pag-type sa keyboard ng TV. Ipadala kay Claude ang picture ng keyboard sa TV.");
+            return;
+        }
         if (tv.ip.isEmpty()) { toast("I-setup muna ang TV (⚙)"); return; }
         final String text = textField.getText().toString();
         if (text.equals(lastSentText) && !thenEnter) return;
